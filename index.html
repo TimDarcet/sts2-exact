@@ -38,8 +38,9 @@ let fights, names, failed, intents, monsters, zoom = 1
 const DATA = location.hostname === 'localhost' ? '' : 'https://huggingface.co/datasets/TimDarcet/sts2-exact/resolve/main/'
 const $ = id => document.getElementById(id), WIDTH = {s: 300, a: 190}, HEIGHT = {s: 190, a: 26, t: 26}, GAP = 46
 let fight, info = new Map(), open = new Set(), placed = new Map()
-const parts = ['version', 'ascension', 'neow', 'character', 'fight'], key = () => parts.map(id => $(id).value).join('/')
-parts.forEach(id => $(id).onchange = () => { location.hash = key(); reset() })
+const parts = ['version', 'ascension', 'neow', 'character', 'fight'], selection = () => parts.map(id => $(id).value)
+const NEUTRAL_NEOW = ['BOOMING_CONCH', 'FISHING_ROD', 'GOLDEN_PEARL', 'LAVA_ROCK', 'SILKEN_TRESS', 'SILVER_CRUCIBLE', 'STONE_HUMIDIFIER', 'WINGED_BOOTS']
+parts.forEach(id => $(id).onchange = () => { location.hash = selection().join('/'); reset() })
 const named = (list, id) => pretty(list[id].replace(/^[A-Z]+\./, ''))
 const pretty = s => s.replace(/_(IRONCLAD|SILENT|DEFECT|REGENT|NECROBINDER)$/, '').replace(/_(MOVE|POWER)$/, '').toLowerCase().replace(/(^|_)(\w)/g, (_, a, b) => (a && ' ') + b.toUpperCase())
 const powers = list => list.map(([id, amount]) => `<span class=card>${named(names.powers, id)} ${amount}</span>`).join('')
@@ -129,7 +130,7 @@ async function toggle(id) {
   render(id)
 }
 async function reset() {
-  fight = key()
+  fight = selection().map(v => NEUTRAL_NEOW.includes(v) ? 'NONE' : v).join('/')
   info.clear(); open.clear(); placed.clear()
   const f = fights[fight]
   $('status').textContent = f ? `${f.optimum.toFixed(2)} hp · ${f.states.toLocaleString()} states${f.pruned ? ' (optimal play only)' : ''}` : failed[fight] ? `not solved (${failed[fight]})` : 'not computed'
@@ -218,9 +219,9 @@ $('main').addEventListener('wheel', e => {
 Promise.all(['meta.json', 'assets/intents.json', 'assets/monsters.json'].map(f => fetch((f[0] === 'a' ? '' : DATA) + f).then(r => r.ok ? r.json() : {}))).then(([meta, i, m]) => {
   ;({fights, names, failed} = meta)
   ;[intents, monsters] = [i, m]
-  const keys = Object.keys(fights).concat(Object.keys(failed)).map(k => k.split('/'))
+  const keys = Object.keys(fights).concat(Object.keys(failed)).map(k => k.split('/')).flatMap(k => k[2] === 'NONE' ? NEUTRAL_NEOW.map(n => k.with(2, n)) : [k])
   const values = i => [...new Set(keys.map(k => k[i]))].sort((a, b) => i === 3 ? meta.characters.indexOf(a) - meta.characters.indexOf(b) : i === 4 ? meta.order.indexOf(a) - meta.order.indexOf(b) : a.localeCompare(b, 'en', {numeric: true}))
-  const label = [v => `Game ${v}`, a => `Ascension ${a.slice(1)}`, n => n === 'NONE' ? 'No Neow relic' : pretty(n), pretty, pretty]
+  const label = [v => `Game ${v}`, a => `Ascension ${a.slice(1)}`, pretty, pretty, pretty]
   ;parts.forEach((id, i) => values(i).forEach(v => $(id).add(new Option(label[i](v), v))))
   const hash = location.hash.slice(1).split('/')
   if (hash.length === parts.length) parts.forEach((id, i) => $(id).value = hash[i])
