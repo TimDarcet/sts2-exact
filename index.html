@@ -35,7 +35,7 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 <main id=main><div id=view></div></main>
 <script>
 let fights, names, failed, intents, monsters, zoom = 1
-const DATA = location.protocol === 'http:' ? '' : 'https://huggingface.co/datasets/TimDarcet/sts2-exact/resolve/main/'
+const DATA = location.hostname === 'localhost' ? '' : 'https://huggingface.co/datasets/TimDarcet/sts2-exact/resolve/main/'
 const $ = id => document.getElementById(id), WIDTH = {s: 300, a: 190}, HEIGHT = {s: 190, a: 26, t: 26}, GAP = 46
 let fight, info = new Map(), open = new Set(), placed = new Map()
 const parts = ['version', 'ascension', 'neow', 'character', 'fight'], key = () => parts.map(id => $(id).value).join('/')
