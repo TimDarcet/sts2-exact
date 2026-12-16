@@ -12,11 +12,14 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 .node:hover{border-color:#555}.s.open{border-color:#1e8449;box-shadow:0 0 0 1px #1e8449}
 .a{border-radius:14px;color:#777}.a.best{color:#1e8449;font-weight:600;border-color:#1e8449}
 .t{background:#eee;cursor:default}
-.dim{color:#888}.tiny{font-size:11px;color:#555;white-space:normal}
-.card{display:inline-block;padding:0 4px;margin:2px 2px 1px 0;border-radius:4px;border:1px solid #bbb;background:#fafafa;font-size:11px}
+.dim{color:#888}
 @font-face{font-family:Kreon;src:url(assets/kreon_bold.ttf)}
-.foes{display:flex;align-items:flex-end;gap:16px;margin-top:2px}
-.foe{position:relative;flex:none}.foe>*{position:absolute}
+.scene{position:relative;margin-top:2px}.unit{position:absolute}.unit>*{position:absolute}.unit.dead{opacity:.35}
+.orb{position:absolute;width:100px;height:100px;background:center/contain no-repeat;display:flex;align-items:center;justify-content:center}.orb[style*=empty]{filter:brightness(.35)}.orb .kreon{font-size:30px;-webkit-text-stroke:7px #000a}
+.powers{display:flex;gap:2px}.powers span{position:relative;width:44px;height:44px;background:center/contain no-repeat}.powers .kreon{position:absolute;right:-4px;bottom:-8px;font-size:22px;-webkit-text-stroke:6px #000}
+.bottom{position:relative;display:flex;align-items:flex-end;gap:6px}.hand{position:relative;height:438px}.hand img{position:absolute;bottom:0;width:350px;transform-origin:50% 100%}
+.bottom .energy{flex:none;width:64px;height:64px;background:center/contain no-repeat;display:flex;align-items:center;justify-content:center;font-size:20px;-webkit-text-stroke-width:5px}
+.bottom .star{position:absolute;left:14px;bottom:58px;width:36px;height:36px;background:url(assets/ui/star.png) center/contain no-repeat;display:flex;align-items:center;justify-content:center;font-size:16px;-webkit-text-stroke:4px #003e75}
 .intent{display:flex;flex-direction:column;align-items:center;transform:translateX(-50%)}.icons{display:flex;height:64px;align-items:center}
 .kreon{font:24px Kreon;color:#fff6e2;paint-order:stroke fill;white-space:nowrap}
 .intent .kreon{font-size:22px;margin-top:-24px;-webkit-text-stroke:6px #00000080}.intent small{font-size:18px}
@@ -27,7 +30,6 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 .bar .kreon{position:absolute;inset:-7px 0 -8px;display:flex;align-items:center;justify-content:center;-webkit-text-stroke:8px #900000;text-shadow:3px 2px #00000040}
 .blocked .kreon{-webkit-text-stroke-color:#1b3045}
 .shield{width:60px;height:60px;top:-26px;display:flex;align-items:center;justify-content:center;background:url(assets/ui/block.webp) center/contain no-repeat;-webkit-text-stroke:7px #0b5470;padding-top:6px;box-sizing:border-box}
-.Strike{background:#fbe3e0;border-color:#e0a49c}.Defend{background:#e0ecfb;border-color:#9cb7e0}.Bash{background:#f7e7c6;border-color:#d8b56c}
 </style>
 <header><select id=character></select><select id=fight></select><select id=ascension></select><select id=neow></select><select id=version></select>
 <button onclick="reset()">Reset</button><button onclick="scale(1 / 1.25)" title="zoom out (ctrl + scroll or pinch)">−</button><button onclick="scale(1.25)" title="zoom in (ctrl + scroll or pinch)">+</button><b id=status></b>
@@ -36,7 +38,7 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 <script>
 let fights, names, failed, intents, monsters, zoom = 1
 const DATA = location.hostname === 'localhost' ? '' : 'https://huggingface.co/datasets/TimDarcet/sts2-exact/resolve/main/'
-const $ = id => document.getElementById(id), WIDTH = {s: 300, a: 190}, HEIGHT = {s: 190, a: 26, t: 26}, GAP = 46
+const $ = id => document.getElementById(id), WIDTH = {s: 440, a: 190}, HEIGHT = {s: 26, a: 26, t: 26}, GAP = 46
 let fight, info = new Map(), open = new Set(), placed = new Map()
 const parts = ['version', 'ascension', 'neow', 'character', 'fight'], selection = () => parts.map(id => $(id).value)
 const NEUTRAL_NEOW = ['BOOMING_CONCH', 'FISHING_ROD', 'GOLDEN_PEARL', 'LAVA_ROCK', 'NUTRITIOUS_OYSTER', 'SILKEN_TRESS', 'SILVER_CRUCIBLE', 'STONE_HUMIDIFIER', 'WINGED_BOOTS']
@@ -45,33 +47,49 @@ const bonus = () => $('neow').value === 'NUTRITIOUS_OYSTER' ? 11 : 0
 const change = v => { const d = v - fights[fight].hp; return (d < 0 ? '−' : '+') + Math.abs(d).toFixed(Number.isInteger(d) ? 0 : 2) }
 const named = (list, id) => pretty(list[id].replace(/^[A-Z]+\./, ''))
 const pretty = s => s.replace(/_(IRONCLAD|SILENT|DEFECT|REGENT|NECROBINDER)$/, '').replace(/_(MOVE|POWER)$/, '').toLowerCase().replace(/(^|_)(\w)/g, (_, a, b) => (a && ' ') + b.toUpperCase())
-const powers = list => list.map(([id, amount]) => `<span class=card>${named(names.powers, id)} ${amount}</span>`).join('')
-const cards = list => list.map(c => `<span class="card ${c.split(' ')[0]}">${c}</span>`).join('')
 const action = a => a.replace(/^play (\S+)( -> (\d+) (\S+))?$/, (_, c, t, i, e) => `${pretty(c)}${e ? ` → ${pretty(e)} #${+i + 1}` : ''}`).replace('EndTurn', 'End turn').replace(/^deal$/, 'Deal opening hand')
-function foe(e) {
-  const m = monsters[e.id] || {x: 0, y: 0, position: [0, 0], bounds: [-100, -200, 100, 0]}, [l, t, r, b] = m.bounds, width = r - l + 24, x0 = 12 - l
-  const kinds = intents[e.id]?.[e.move] || [e.hits ? 'Attack' : 'Unknown'], top = t - 96
+const OUTLINE = {IRONCLAD: '#4d1309', SILENT: '#004f04', DEFECT: '#163e64', REGENT: '#784000', NECROBINDER: '#702d6f'}, SCENE = 0.45, CARD = 0.2
+function unit(id, c, e) {
+  const m = monsters[id] || {x: 100, y: 200, size: [0, 0], position: [0, 0], bounds: [-100, -200, 100, 0]}, [l, t, r, b] = m.bounds, [sx, sy] = [m.position[0] - m.x, m.position[1] - m.y]
+  const dead = parseInt(c.hp) <= 0, slots = c.slots || 0, intent = e && !dead ? 100 : 0
+  const left = Math.min(c.block ? l - 42 : l - 12, sx, (l + r) / 2 - 50 * slots), right = Math.max(r + 12, sx + m.size[0], (l + r) / 2 + 50 * slots), top = Math.min(sy, t - Math.max(slots ? 150 : 0, intent)), bottom = b + 38 + (c.powers.length ? 50 : 0)
+  const kinds = e && (intents[id]?.[e.move] || [e.hits ? 'Attack' : 'Unknown'])
   const icon = k => /Attack/.test(k) ? `attack_${[5, 10, 20, 40].filter(d => e.damage >= d).length + 1}` : k === 'Status' ? 'status_card' : k.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()
-  const value = e.hits ? `<span class=kreon>${e.hits > 1 ? `${e.damage / e.hits}<small>x${e.hits}</small>` : e.damage}</span>` : ''
-  const sprite = monsters[e.id] ? `<img src="assets/monsters/${e.id.slice(8).toLowerCase()}.png" style="left:${x0 + m.position[0] - m.x}px;top:${m.position[1] - m.y - top}px">` : `<b style="left:${x0 + l}px;top:${b - top - 40}px">${pretty(e.id.slice(8))}</b>`
-  return `<div class=foe style="width:${width}px;height:${b + 36 - top}px">${sprite}
-    <div class=intent style="left:${x0 + (l + r) / 2}px;top:0"><div class=icons>${kinds.map(k => `<img src="assets/intents/intent_${icon(k)}.png">`).join('')}</div>${value}</div>
-    <div class="bar ${e.block ? 'blocked' : ''}" style="left:0;top:${b + 10 - top}px;width:${width}px"><div class=track><div class=fill style="width:${(width - 10) * Math.max(parseInt(e.hp), 0) / parseInt(e.max)}px"></div></div><span class=kreon>${e.hp === e.max && e.hp.includes('–') ? e.hp : `${e.hp}/${e.max}`}</span></div>
-    ${e.block ? `<span class="shield kreon" style="left:${12 - 30}px;top:${b + 10 - top - 22}px">${e.block}</span>` : ''}</div>`
+  const focus = c.powers.find(([p]) => names.powers[p] === 'POWER.FOCUS_POWER')?.[1] || 0
+  const orb = i => { const [o, v] = c.orbs[i] || [], k = o === undefined ? 'EMPTY' : names.orbs[o].slice(4, -4), n = {LIGHTNING: 3 + focus, FROST: 2 + focus, PLASMA: 1}[k] ?? v
+    return `<span class=orb style="left:${(i - slots / 2) * 100}px;top:${-40 * Math.sin(Math.PI * (i + 0.5) / slots)}px;background-image:url(assets/ui/orb_${k.toLowerCase()}.png)">${o === undefined ? '' : `<b class=kreon>${n}</b>`}</span>` }
+  const html = (x, y) => `<div class="unit${dead ? ' dead' : ''}" style="left:${x}px;top:${y}px">
+    ${monsters[id] ? `<img src="assets/monsters/${id.split('.')[1].toLowerCase()}.png" style="left:${sx}px;top:${sy}px">` : `<b style="left:${l}px;top:${b - 40}px">${pretty(id.split('.')[1])}</b>`}
+    ${intent ? `<div class=intent style="left:${(l + r) / 2}px;top:${t - 100}px"><div class=icons>${kinds.map(k => `<img src="assets/intents/intent_${icon(k)}.png">`).join('')}</div>${e.hits ? `<span class=kreon>${e.hits > 1 ? `${e.damage / e.hits}<small>x${e.hits}</small>` : e.damage}</span>` : ''}</div>` : ''}
+    ${slots ? `<div class=orbs style="left:${(l + r) / 2}px;top:${t - 110}px">${[...Array(slots).keys()].map(orb).join('')}</div>` : ''}
+    <div class="bar ${c.block ? 'blocked' : ''}" style="left:${l - 12}px;top:${b + 10}px;width:${r - l + 24}px"><div class=track><div class=fill style="width:${(r - l + 14) * Math.max(parseInt(c.hp), 0) / parseInt(c.max)}px"></div></div><span class=kreon>${c.hp === c.max && String(c.hp).includes('–') ? c.hp : `${c.hp}/${c.max}`}</span></div>
+    ${c.block ? `<span class="shield kreon" style="left:${l - 42}px;top:${b - 12}px">${c.block}</span>` : ''}
+    <div class=powers style="left:${l - 12}px;top:${b + 40}px">${c.powers.map(([p, n]) => `<span title="${named(names.powers, p)}" style="background-image:url(assets/powers/${names.powers[p].slice(6).toLowerCase()}.webp)"><b class=kreon>${n}</b></span>`).join('')}</div></div>`
+  return {left, right, top, bottom, html}
 }
-const foes = list => {
-  const width = list.reduce((sum, e) => sum + (monsters[e.id] ? monsters[e.id].bounds[2] - monsters[e.id].bounds[0] : 200) + 24 + 16, -16)
-  return `<div class=foes style="zoom:${Math.min(0.45, (WIDTH.s - 16) / width)}">${list.map(foe).join('')}</div>`
+function scene(units) {
+  const top = Math.min(...units.map(u => u.top)), bottom = Math.max(...units.map(u => u.bottom))
+  let x = 0
+  const html = units.map(u => { const h = u.html(x - u.left, -top); x += u.right - u.left + 20; return h }).join('')
+  return {width: x - 20, height: bottom - top, html}
+}
+function state(t, width) {
+  const character = $('character').value, s = scene([unit('CHARACTER.' + character, {...t, hp: +t.hp + bonus(), max: +t.max + bonus()}), ...(t.osty ? [unit('MONSTER.OSTY', t.osty)] : []), ...t.enemies.map(e => unit(e.id, e, e))])
+  const zoom = Math.min(SCENE, width / s.width), n = t.hand.length, tilt = Math.sin((n - 1) * 1.5 * Math.PI / 180), step = Math.min(250, ((width - 70) / CARD - 350 - 438 * tilt) / Math.max(n - 1, 1))
+  const cards = t.hand.map((c, i) => `<img src="assets/cards/${names.cards[c].slice(5)}.webp" title="${named(names.cards, c)}" style="left:${i * step}px;transform:rotate(${(i - (n - 1) / 2) * 3}deg) translateY(${Math.abs(i - (n - 1) / 2) ** 2 * 6}px)">`).join('')
+  const droop = (((n - 1) / 2) ** 2 * 6 + 175 * tilt) * CARD
+  return {height: s.height * zoom + 96 + droop, html: `<div class=scene style="zoom:${zoom};width:${s.width}px;height:${s.height}px">${s.html}</div>
+    <div class=bottom style="height:${96 + droop}px"><span class="energy kreon" style="background-image:url(assets/ui/energy_${character.toLowerCase()}.png);-webkit-text-stroke-color:${OUTLINE[character]}">${t.energy}/3</span>${t.stars ? `<span class="star kreon">${t.stars}</span>` : ''}
+    <div class=hand style="zoom:${CARD};width:${(n - 1) * step + 350}px;margin-bottom:${droop / CARD}px">${cards}</div></div>`}
 }
 function parse(text) {
   if (!text) return null
   const [head, hand, , , , enemies, orbs, osty] = text.split('|'), words = s => s.split(' ').filter(Boolean)
   const pairs = list => list.map(w => w.split(':').map(Number)), [turn, energy, hp, max, block, stars, ...mine] = words(head)
-  const card = c => named(names.cards, parseInt(c)) + c.replace(/^\d+/, '')
   const [slots, ...orbList] = words(orbs), [ostyHp, ostyMax, ostyBlock, ...ostyPowers] = words(osty)
-  return {turn, energy, hp, max, block, stars: +stars, powers: pairs(mine), hand: words(hand).map(card), slots: +slots, orbs: pairs(orbList),
+  return {turn, energy, hp, max, block: +block, stars: +stars, powers: pairs(mine), hand: words(hand).map(c => parseInt(c)), slots: +slots, orbs: pairs(orbList),
     osty: osty && {hp: ostyHp, max: ostyMax, block: +ostyBlock, powers: pairs(ostyPowers)},
-    enemies: enemies.split(',').map(e => { const [id, hp, max, block, move, damage, hits] = words(e); return {id: names.enemies[id][0], hp: hp.replace('-', '–'), max: max.replace('-', '–'), block: +block, move: names.enemies[id][1][move], damage: +damage, hits: +hits} })}
+    enemies: enemies.split(',').map(e => { const [id, hp, max, block, move, damage, hits, ...powers] = words(e); return {id: names.enemies[id][0], hp: hp.replace('-', '–'), max: max.replace('-', '–'), block: +block, move: names.enemies[id][1][move], damage: +damage, hits: +hits, powers: pairs(powers)} })}
 }
 const chunks = new Map(), offsets = new Map()
 const range = (url, a, b) => fetch(url, {headers: {Range: `bytes=${a}-${b - 1}`}}).then(r => r.status === 206 ? r : Promise.reject(`${url}: no range request support`))
@@ -173,7 +191,8 @@ function render(anchor) {
     layer.sort((a, b) => a.center - b.center || a.order - b.order)
     let cursor = 0
     for (const n of layer) {
-      n.h = HEIGHT[n.kind]
+      n.view = n.kind === 's' && info.get(n.s).text ? state(parse(info.get(n.s).text), width - 16) : null
+      n.h = n.view ? n.view.height + 30 : HEIGHT[n.kind]
       n.w = n.kind === 's' ? width : n.kind === 'a' ? width : 120
       n.x = x
       n.y = Math.max(cursor, n.center - n.h / 2)
@@ -190,19 +209,15 @@ function render(anchor) {
       const many = n.e.outcomes.length > 1 ? ` <span class=dim>${open.has(n.id) ? '▾' : '▸ ' + n.e.outcomes.length}</span>` : ''
       return `<div class="node a ${n.e.best ? 'best' : ''}" style="${style}" onclick="toggle('${n.id}')">${n.e.best ? '★ ' : ''}${action(n.e.action)} · ${'bound' in n.e && !n.e.exact ? '≤ ' : ''}${change(n.e.q)}${many}</div>`
     }
-    const d = info.get(n.s), t = parse(d.text)
-    const body = t ? ` <span class=dim>T${t.turn} ⚡${t.energy} ❤${+t.hp + bonus()}${+t.block ? ' 🛡' + t.block : ''}${t.stars ? ' ✦' + t.stars : ''}</span> ${powers(t.powers)}<div>${cards(t.hand)}</div>
-      <div class=tiny>${t.orbs.length ? 'orbs ' + t.orbs.map(([id, v]) => named(names.orbs, id) + ' ' + v).join(', ') : ''}${t.osty ? ` · Osty ${t.osty.hp}/${t.osty.max}${t.osty.block ? ' 🛡' + t.osty.block : ''}` : ''}</div>${foes(t.enemies)}` : ' before the opening hand'
-    return `<div class="node s ${open.has(n.id) ? 'open' : ''}" style="${style}" title="${t ? [t.turn, t.hand.join(' ')].join(' · ') : ''}" onclick="toggle('${n.id}')"><b>${change(d.value)}</b>${body}</div>`
+    const d = info.get(n.s)
+    return `<div class="node s ${open.has(n.id) ? 'open' : ''}" style="${style}" onclick="toggle('${n.id}')"><b>${change(d.value)}</b> <span class=dim>${n.view ? `turn ${parse(d.text).turn}` : 'before the opening hand'}</span>${n.view ? n.view.html : ''}</div>`
   }).join('')
-  const paths = links.map(({from: a, to: b, p, best}) => {
-    const [x1, y1, x2, y2] = [a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2], mid = (x1 + x2) / 2
-    const label = p < 1 ? `<text x=${x2 - 3} y=${y2 - 3} text-anchor=end>${(100 * p).toFixed(p < 0.1 ? 1 : 0)}%</text>` : ''
-    return `<path class="${best ? 'best' : ''}" d="M${x1} ${y1}C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}"/>${label}`
-  }).join('')
+  const ends = links.map(({from: a, to: b}) => [a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2])
+  const paths = links.map(({best}, i) => { const [x1, y1, x2, y2] = ends[i], mid = (x1 + x2) / 2; return `<path class="${best ? 'best' : ''}" d="M${x1} ${y1}C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}"/>` }).join('')
+  const labels = links.map(({p}, i) => p < 1 ? `<text x=${ends[i][2] - 4} y=${ends[i][3] - 4} text-anchor=end>${(100 * p).toFixed(p < 0.1 ? 1 : 0)}%</text>` : '').join('')
   const before = anchor && placed.get(anchor)
   $('view').style.cssText = `width:${right}px;height:${bottom}px;zoom:${zoom}`
-  $('view').innerHTML = `<svg width=${right} height=${bottom}>${paths}</svg>${html}`
+  $('view').innerHTML = `<svg width=${right} height=${bottom}>${paths}${labels}</svg>${html}`
   placed = new Map([...nodes.values()].map(n => [n.id, n]))
   const after = anchor && placed.get(anchor)
   if (before && after) { $('main').scrollTop += (after.y - before.y) * zoom; $('main').scrollLeft += (after.x - before.x) * zoom }
