@@ -134,8 +134,8 @@ async function toggle(id) {
 async function reset() {
   fight = selection().map(v => NEUTRAL_NEOW.includes(v) ? 'NONE' : v).join('/')
   info.clear(); open.clear(); placed.clear()
-  const f = !(bonus() && fights[fight]?.dies) && fights[fight]
-  $('status').textContent = f ? `${change(f.optimum)} hp from ${f.hp + bonus()} · ${f.states.toLocaleString()} states${f.pruned ? ' (optimal play only)' : ''}` : failed[fight] ? `not solved (${failed[fight]})` : fights[fight] ? 'optimal play can die here, so the extra hp changes it' : 'not computed'
+  const f = fights[fight]
+  $('status').textContent = f ? `${change(f.optimum)} hp from ${f.hp + bonus()} · ${f.states.toLocaleString()} states${f.pruned ? ' (optimal play only)' : ''}${bonus() && f.dies ? ' · its rare deaths might be survived with the extra hp' : ''}` : failed[fight] ? `not solved (${failed[fight]})` : 'not computed'
   if (!f) return $('view').innerHTML = ''
   await expand(0)
   render()
