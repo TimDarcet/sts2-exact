@@ -31,7 +31,7 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 </style>
 <header><select id=character></select><select id=fight></select><select id=ascension></select><select id=neow></select><select id=version></select>
 <button onclick="reset()">Reset</button><button onclick="scale(1 / 1.25)" title="zoom out (ctrl + scroll or pinch)">−</button><button onclick="scale(1.25)" title="zoom in (ctrl + scroll or pinch)">+</button><b id=status></b>
-<span class=dim>numbers are optimal expected final hp (≤: an upper bound on a provably worse action) · click a state to open its optimal line · click an action to show its outcomes</span></header>
+<span class=dim>numbers are the optimal expected hp change over the fight (≤: an upper bound on a provably worse action) · click a state to open its optimal line · click an action to show its outcomes</span></header>
 <main id=main><div id=view></div></main>
 <script>
 let fights, names, failed, intents, monsters, zoom = 1
@@ -39,8 +39,10 @@ const DATA = location.hostname === 'localhost' ? '' : 'https://huggingface.co/da
 const $ = id => document.getElementById(id), WIDTH = {s: 300, a: 190}, HEIGHT = {s: 190, a: 26, t: 26}, GAP = 46
 let fight, info = new Map(), open = new Set(), placed = new Map()
 const parts = ['version', 'ascension', 'neow', 'character', 'fight'], selection = () => parts.map(id => $(id).value)
-const NEUTRAL_NEOW = ['BOOMING_CONCH', 'FISHING_ROD', 'GOLDEN_PEARL', 'LAVA_ROCK', 'SILKEN_TRESS', 'SILVER_CRUCIBLE', 'STONE_HUMIDIFIER', 'WINGED_BOOTS']
+const NEUTRAL_NEOW = ['BOOMING_CONCH', 'FISHING_ROD', 'GOLDEN_PEARL', 'LAVA_ROCK', 'NUTRITIOUS_OYSTER', 'SILKEN_TRESS', 'SILVER_CRUCIBLE', 'STONE_HUMIDIFIER', 'WINGED_BOOTS']
 parts.forEach(id => $(id).onchange = () => { location.hash = selection().join('/'); reset() })
+const bonus = () => $('neow').value === 'NUTRITIOUS_OYSTER' ? 11 : 0
+const change = v => { const d = v - fights[fight].hp; return (d < 0 ? '−' : '+') + Math.abs(d).toFixed(Number.isInteger(d) ? 0 : 2) }
 const named = (list, id) => pretty(list[id].replace(/^[A-Z]+\./, ''))
 const pretty = s => s.replace(/_(IRONCLAD|SILENT|DEFECT|REGENT|NECROBINDER)$/, '').replace(/_(MOVE|POWER)$/, '').toLowerCase().replace(/(^|_)(\w)/g, (_, a, b) => (a && ' ') + b.toUpperCase())
 const powers = list => list.map(([id, amount]) => `<span class=card>${named(names.powers, id)} ${amount}</span>`).join('')
@@ -132,8 +134,8 @@ async function toggle(id) {
 async function reset() {
   fight = selection().map(v => NEUTRAL_NEOW.includes(v) ? 'NONE' : v).join('/')
   info.clear(); open.clear(); placed.clear()
-  const f = fights[fight]
-  $('status').textContent = f ? `${f.optimum.toFixed(2)} hp · ${f.states.toLocaleString()} states${f.pruned ? ' (optimal play only)' : ''}` : failed[fight] ? `not solved (${failed[fight]})` : 'not computed'
+  const f = !(bonus() && fights[fight]?.dies) && fights[fight]
+  $('status').textContent = f ? `${change(f.optimum)} hp from ${f.hp + bonus()} · ${f.states.toLocaleString()} states${f.pruned ? ' (optimal play only)' : ''}` : failed[fight] ? `not solved (${failed[fight]})` : fights[fight] ? 'optimal play can die here, so the extra hp changes it' : 'not computed'
   if (!f) return $('view').innerHTML = ''
   await expand(0)
   render()
@@ -183,15 +185,15 @@ function render(anchor) {
   }
   const html = [...nodes.values()].map(n => {
     const style = `left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`
-    if (n.kind === 't') return `<div class="node t" style="${style}">combat over · hp ${n.v}</div>`
+    if (n.kind === 't') return `<div class="node t" style="${style}">${n.v ? `combat over · ${change(n.v)}` : 'died'}</div>`
     if (n.kind === 'a') {
       const many = n.e.outcomes.length > 1 ? ` <span class=dim>${open.has(n.id) ? '▾' : '▸ ' + n.e.outcomes.length}</span>` : ''
-      return `<div class="node a ${n.e.best ? 'best' : ''}" style="${style}" onclick="toggle('${n.id}')">${n.e.best ? '★ ' : ''}${action(n.e.action)} · ${'bound' in n.e && !n.e.exact ? '≤ ' : ''}${n.e.q.toFixed(2)}${many}</div>`
+      return `<div class="node a ${n.e.best ? 'best' : ''}" style="${style}" onclick="toggle('${n.id}')">${n.e.best ? '★ ' : ''}${action(n.e.action)} · ${'bound' in n.e && !n.e.exact ? '≤ ' : ''}${change(n.e.q)}${many}</div>`
     }
     const d = info.get(n.s), t = parse(d.text)
-    const body = t ? ` <span class=dim>T${t.turn} ⚡${t.energy} ❤${t.hp}${+t.block ? ' 🛡' + t.block : ''}${t.stars ? ' ✦' + t.stars : ''}</span> ${powers(t.powers)}<div>${cards(t.hand)}</div>
+    const body = t ? ` <span class=dim>T${t.turn} ⚡${t.energy} ❤${+t.hp + bonus()}${+t.block ? ' 🛡' + t.block : ''}${t.stars ? ' ✦' + t.stars : ''}</span> ${powers(t.powers)}<div>${cards(t.hand)}</div>
       <div class=tiny>${t.orbs.length ? 'orbs ' + t.orbs.map(([id, v]) => named(names.orbs, id) + ' ' + v).join(', ') : ''}${t.osty ? ` · Osty ${t.osty.hp}/${t.osty.max}${t.osty.block ? ' 🛡' + t.osty.block : ''}` : ''}</div>${foes(t.enemies)}` : ' before the opening hand'
-    return `<div class="node s ${open.has(n.id) ? 'open' : ''}" style="${style}" title="${t ? [t.turn, t.hand.join(' ')].join(' · ') : ''}" onclick="toggle('${n.id}')"><b>${d.value.toFixed(2)}</b>${body}</div>`
+    return `<div class="node s ${open.has(n.id) ? 'open' : ''}" style="${style}" title="${t ? [t.turn, t.hand.join(' ')].join(' · ') : ''}" onclick="toggle('${n.id}')"><b>${change(d.value)}</b>${body}</div>`
   }).join('')
   const paths = links.map(({from: a, to: b, p, best}) => {
     const [x1, y1, x2, y2] = [a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2], mid = (x1 + x2) / 2
