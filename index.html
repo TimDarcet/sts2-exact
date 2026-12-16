@@ -56,7 +56,7 @@ function foe(e) {
   const sprite = monsters[e.id] ? `<img src="assets/monsters/${e.id.slice(8).toLowerCase()}.png" style="left:${x0 + m.position[0] - m.x}px;top:${m.position[1] - m.y - top}px">` : `<b style="left:${x0 + l}px;top:${b - top - 40}px">${pretty(e.id.slice(8))}</b>`
   return `<div class=foe style="width:${width}px;height:${b + 36 - top}px">${sprite}
     <div class=intent style="left:${x0 + (l + r) / 2}px;top:0"><div class=icons>${kinds.map(k => `<img src="assets/intents/intent_${icon(k)}.png">`).join('')}</div>${value}</div>
-    <div class="bar ${e.block ? 'blocked' : ''}" style="left:0;top:${b + 10 - top}px;width:${width}px"><div class=track><div class=fill style="width:${(width - 10) * Math.max(e.hp, 0) / e.max}px"></div></div><span class=kreon>${e.hp}/${e.max}</span></div>
+    <div class="bar ${e.block ? 'blocked' : ''}" style="left:0;top:${b + 10 - top}px;width:${width}px"><div class=track><div class=fill style="width:${(width - 10) * Math.max(parseInt(e.hp), 0) / parseInt(e.max)}px"></div></div><span class=kreon>${e.hp === e.max && e.hp.includes('–') ? e.hp : `${e.hp}/${e.max}`}</span></div>
     ${e.block ? `<span class="shield kreon" style="left:${12 - 30}px;top:${b + 10 - top - 22}px">${e.block}</span>` : ''}</div>`
 }
 const foes = list => {
@@ -71,7 +71,7 @@ function parse(text) {
   const [slots, ...orbList] = words(orbs), [ostyHp, ostyMax, ostyBlock, ...ostyPowers] = words(osty)
   return {turn, energy, hp, max, block, stars: +stars, powers: pairs(mine), hand: words(hand).map(card), slots: +slots, orbs: pairs(orbList),
     osty: osty && {hp: ostyHp, max: ostyMax, block: +ostyBlock, powers: pairs(ostyPowers)},
-    enemies: enemies.split(',').map(e => { const [id, hp, max, block, move, damage, hits] = words(e); return {id: names.enemies[id][0], hp: +hp, max: +max, block: +block, move: names.enemies[id][1][move], damage: +damage, hits: +hits} })}
+    enemies: enemies.split(',').map(e => { const [id, hp, max, block, move, damage, hits] = words(e); return {id: names.enemies[id][0], hp: hp.replace('-', '–'), max: max.replace('-', '–'), block: +block, move: names.enemies[id][1][move], damage: +damage, hits: +hits} })}
 }
 const chunks = new Map(), offsets = new Map()
 const range = (url, a, b) => fetch(url, {headers: {Range: `bytes=${a}-${b - 1}`}}).then(r => r.status === 206 ? r : Promise.reject(`${url}: no range request support`))
