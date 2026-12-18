@@ -82,7 +82,7 @@ function scene(units) {
 function state(t, width) {
   const character = $('character').value, s = scene([unit('CHARACTER.' + character, {...t, hp: +t.hp + bonus(), max: +t.max + bonus()}), ...(t.osty ? [unit('MONSTER.OSTY', t.osty)] : []), ...t.enemies.map(e => unit(e.id, e, e))])
   const zoom = Math.min(SCENE, width / s.width), n = t.hand.length, tilt = Math.sin((n - 1) * 1.5 * Math.PI / 180), step = Math.min(250, ((width - 70) / CARD - 350 - 438 * tilt) / Math.max(n - 1, 1))
-  const cards = t.hand.map((c, i) => `<img src="assets/cards/${names.cards[c].slice(5)}.webp" title="${named(names.cards, c)}" style="left:${i * step}px;transform:rotate(${(i - (n - 1) / 2) * 3}deg) translateY(${Math.abs(i - (n - 1) / 2) ** 2 * 6}px)">`).join('')
+  const cards = t.hand.map(([c, plus], i) => `<img src="assets/cards/${names.cards[c].slice(5)}${plus ? '_PLUS' : ''}.webp" title="${named(names.cards, c)}${plus}" style="left:${i * step}px;transform:rotate(${(i - (n - 1) / 2) * 3}deg) translateY(${Math.abs(i - (n - 1) / 2) ** 2 * 6}px)">`).join('')
   const droop = (((n - 1) / 2) ** 2 * 6 + 175 * tilt) * CARD
   return {height: s.height * zoom + 96 + droop, html: `<div class=scene style="zoom:${zoom};width:${s.width}px;height:${s.height}px">${s.html}</div>
     <div class=bottom style="height:${96 + droop}px"><span class="energy kreon" style="background-image:url(assets/ui/energy_${character.toLowerCase()}.png);-webkit-text-stroke-color:${OUTLINE[character]}">${t.energy}/3</span>${t.stars ? `<span class="star kreon">${t.stars}</span>` : ''}
@@ -93,7 +93,7 @@ function parse(text) {
   const [head, hand, , , , enemies, orbs, osty] = text.split('|'), words = s => s.split(' ').filter(Boolean)
   const pairs = list => list.map(w => w.split(':').map(Number)), [turn, energy, hp, max, block, stars, ...mine] = words(head)
   const [slots, ...orbList] = words(orbs), [ostyHp, ostyMax, ostyBlock, ...ostyPowers] = words(osty)
-  return {turn, energy, hp, max, block: +block, stars: +stars, powers: pairs(mine), hand: words(hand).map(c => parseInt(c)), slots: +slots, orbs: pairs(orbList),
+  return {turn, energy, hp, max, block: +block, stars: +stars, powers: pairs(mine), hand: words(hand).map(c => [parseInt(c), c.replace(/^\d+/, '')]), slots: +slots, orbs: pairs(orbList),
     osty: osty && {hp: ostyHp, max: ostyMax, block: +ostyBlock, powers: pairs(ostyPowers)},
     enemies: enemies.split(',').map(e => { const [id, hp, max, block, move, damage, hits, ...powers] = words(e); return {id: names.enemies[id][0], hp: hp.replace('-', '–'), max: max.replace('-', '–'), block: +block, move: names.enemies[id][1][move], damage: +damage, hits: +hits, powers: pairs(powers)} })}
 }
@@ -244,7 +244,7 @@ Promise.all(['meta.json', 'assets/intents.json', 'assets/monsters.json'].map(f =
   ;[intents, monsters] = [i, m]
   const keys = Object.keys(fights).concat(Object.keys(failed)).map(k => k.split('/')).flatMap(k => k[2] === 'NONE' ? NEUTRAL_NEOW.map(n => k.with(2, n)) : [k])
   const values = i => [...new Set(keys.map(k => k[i]))].sort((a, b) => i === 3 ? meta.characters.indexOf(a) - meta.characters.indexOf(b) : i === 4 ? meta.order.indexOf(a) - meta.order.indexOf(b) : a.localeCompare(b, 'en', {numeric: true}))
-  const relic = v => { const [r, ...p] = v.split('-'); return pretty(r) + (p.length ? ` (${r === 'POMANDER' ? 'upgrade' : 'remove'} ${p.map(pretty).join(', ')})` : '') }
+  const relic = v => { const [r, ...p] = v.split('-'); return pretty(r).replace('Neows', "Neow's") + (p.length ? ` (${r === 'POMANDER' ? 'upgrade' : 'remove'} ${p.map(pretty).join(', ')})` : '') }
   const label = [v => `Game ${v}`, a => `Ascension ${a.slice(1)}`, relic, pretty, pretty]
   ;parts.forEach((id, i) => values(i).forEach(v => $(id).add(new Option(label[i](v), v))))
   const hash = location.hash.slice(1).split('/')
