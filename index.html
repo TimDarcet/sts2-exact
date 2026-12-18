@@ -15,19 +15,19 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 .dim{color:#888}
 @font-face{font-family:Kreon;src:url(assets/kreon_bold.ttf)}
 .scene{position:relative;margin-top:2px}.unit{position:absolute}.unit>*{position:absolute}.unit.dead{opacity:.35}
-.orb{position:absolute;width:100px;height:100px;background:center/contain no-repeat;display:flex;align-items:center;justify-content:center}.orb[style*=empty]{filter:brightness(.35)}.orb .kreon{font-size:30px;-webkit-text-stroke:7px #000a}
-.powers{display:flex;gap:2px}.powers span{position:relative;width:44px;height:44px;background:center/contain no-repeat}.powers .kreon{position:absolute;right:-4px;bottom:-8px;font-size:22px;-webkit-text-stroke:6px #000}
+.orb{position:absolute;width:100px;height:100px;background:center/contain no-repeat;display:flex;align-items:center;justify-content:center}.orb[style*=empty]{filter:brightness(.35)}.orb .kreon{font-size:44px;-webkit-text-stroke:10px #000a}
+.powers{display:flex;gap:2px}.powers span{position:relative;width:44px;height:44px;background:center/contain no-repeat}.powers .kreon{position:absolute;right:-6px;bottom:-12px;font-size:33px;-webkit-text-stroke:9px #000}
 .bottom{position:relative;display:flex;align-items:flex-end;gap:6px}.hand{position:relative;height:438px}.hand img{position:absolute;bottom:0;width:350px;transform-origin:50% 100%}
 .bottom .energy{flex:none;width:64px;height:64px;background:center/contain no-repeat;display:flex;align-items:center;justify-content:center;font-size:20px;-webkit-text-stroke-width:5px}
 .bottom .star{position:absolute;left:14px;bottom:58px;width:36px;height:36px;background:url(assets/ui/star.png) center/contain no-repeat;display:flex;align-items:center;justify-content:center;font-size:16px;-webkit-text-stroke:4px #003e75}
 .intent{display:flex;flex-direction:column;align-items:center;transform:translateX(-50%)}.icons{display:flex;height:64px;align-items:center}
 .kreon{font:24px Kreon;color:#fff6e2;paint-order:stroke fill;white-space:nowrap}
-.intent .kreon{font-size:22px;margin-top:-24px;-webkit-text-stroke:6px #00000080}.intent small{font-size:18px}
+.intent .kreon{font-size:33px;margin-top:-30px;-webkit-text-stroke:9px #00000080}.intent small{font-size:27px}
 .bar{height:16px;box-sizing:border-box;border-image:url(assets/ui/bar_back.png) 0 9 fill/0 9px}
 .track{position:absolute;inset:3px 5px;overflow:hidden;clip-path:polygon(5px 0,calc(100% - 5px) 0,100% 50%,calc(100% - 5px) 100%,5px 100%,0 50%)}
 .fill{position:absolute;left:0;top:-4px;height:18px;box-sizing:border-box;border-image:url(assets/ui/bar_red.png) 0 6 fill/0 6px}
 .blocked .fill{border-image-source:url(assets/ui/bar_blue.png)}.blocked{border-image-source:url(assets/ui/bar_block.png),url(assets/ui/bar_back.png)}
-.bar .kreon{position:absolute;inset:-7px 0 -8px;display:flex;align-items:center;justify-content:center;-webkit-text-stroke:8px #900000;text-shadow:3px 2px #00000040}
+.bar .kreon{position:absolute;inset:-7px 0 -8px;display:flex;align-items:center;justify-content:center;font-size:36px;-webkit-text-stroke:11px #900000;text-shadow:4px 3px #00000040}
 .blocked .kreon{-webkit-text-stroke-color:#1b3045}
 .shield{width:60px;height:60px;top:-26px;display:flex;align-items:center;justify-content:center;background:url(assets/ui/block.webp) center/contain no-repeat;-webkit-text-stroke:7px #0b5470;padding-top:6px;box-sizing:border-box}
 </style>
@@ -38,17 +38,23 @@ button,select{font:inherit;padding:3px 10px;border:1px solid #bbb;border-radius:
 <script>
 let fights, names, failed, intents, monsters, zoom = 1
 const DATA = location.hostname === 'localhost' ? '' : 'https://huggingface.co/datasets/TimDarcet/sts2-exact/resolve/main/'
-const $ = id => document.getElementById(id), WIDTH = {s: 440, a: 190}, HEIGHT = {s: 26, a: 26, t: 26}, GAP = 46
+const $ = id => document.getElementById(id), WIDTH = {s: 360, a: 190}, HEIGHT = {s: 26, a: 26, t: 26}, GAP = 46
 let fight, info = new Map(), open = new Set(), placed = new Map()
 const parts = ['version', 'ascension', 'neow', 'character', 'fight'], selection = () => parts.map(id => $(id).value)
 const NEUTRAL_NEOW = ['BOOMING_CONCH', 'FISHING_ROD', 'GOLDEN_PEARL', 'LAVA_ROCK', 'NUTRITIOUS_OYSTER', 'SILKEN_TRESS', 'SILVER_CRUCIBLE', 'STONE_HUMIDIFIER', 'WINGED_BOOTS']
-parts.forEach(id => $(id).onchange = () => { location.hash = selection().join('/'); reset() })
+parts.forEach(id => $(id).onchange = () => { neows(); location.hash = selection().join('/'); reset() })
+function neows() {
+  const [version, ascension, , character] = selection(), keys = Object.keys(fights).concat(Object.keys(failed)).map(k => k.split('/'))
+  const have = new Set(keys.filter(k => k[0] === version && k[1] === ascension && k[3] === character).map(k => k[2]))
+  for (const o of $('neow').options) o.hidden = o.disabled = !have.has(NEUTRAL_NEOW.includes(o.value) ? 'NONE' : o.value)
+  if ($('neow').selectedOptions[0]?.disabled) $('neow').value = NEUTRAL_NEOW[0]
+}
 const bonus = () => $('neow').value === 'NUTRITIOUS_OYSTER' ? 11 : 0
 const change = v => { const d = v - fights[fight].hp; return (d < 0 ? '−' : '+') + Math.abs(d).toFixed(Number.isInteger(d) ? 0 : 2) }
 const named = (list, id) => pretty(list[id].replace(/^[A-Z]+\./, ''))
 const pretty = s => s.replace(/_(IRONCLAD|SILENT|DEFECT|REGENT|NECROBINDER)$/, '').replace(/_(MOVE|POWER)$/, '').toLowerCase().replace(/(^|_)(\w)/g, (_, a, b) => (a && ' ') + b.toUpperCase())
 const action = a => a.replace(/^play (\S+)( -> (\d+) (\S+))?$/, (_, c, t, i, e) => `${pretty(c)}${e ? ` → ${pretty(e)} #${+i + 1}` : ''}`).replace('EndTurn', 'End turn').replace(/^deal$/, 'Deal opening hand')
-const OUTLINE = {IRONCLAD: '#4d1309', SILENT: '#004f04', DEFECT: '#163e64', REGENT: '#784000', NECROBINDER: '#702d6f'}, SCENE = 0.45, CARD = 0.2
+const OUTLINE = {IRONCLAD: '#4d1309', SILENT: '#004f04', DEFECT: '#163e64', REGENT: '#784000', NECROBINDER: '#702d6f'}, SCENE = 0.3, CARD = 0.2
 function unit(id, c, e) {
   const m = monsters[id] || {x: 100, y: 200, size: [0, 0], position: [0, 0], bounds: [-100, -200, 100, 0]}, [l, t, r, b] = m.bounds, [sx, sy] = [m.position[0] - m.x, m.position[1] - m.y]
   const dead = parseInt(c.hp) <= 0, slots = c.slots || 0, intent = e && !dead ? 100 : 0
@@ -238,10 +244,12 @@ Promise.all(['meta.json', 'assets/intents.json', 'assets/monsters.json'].map(f =
   ;[intents, monsters] = [i, m]
   const keys = Object.keys(fights).concat(Object.keys(failed)).map(k => k.split('/')).flatMap(k => k[2] === 'NONE' ? NEUTRAL_NEOW.map(n => k.with(2, n)) : [k])
   const values = i => [...new Set(keys.map(k => k[i]))].sort((a, b) => i === 3 ? meta.characters.indexOf(a) - meta.characters.indexOf(b) : i === 4 ? meta.order.indexOf(a) - meta.order.indexOf(b) : a.localeCompare(b, 'en', {numeric: true}))
-  const label = [v => `Game ${v}`, a => `Ascension ${a.slice(1)}`, pretty, pretty, pretty]
+  const relic = v => { const [r, ...p] = v.split('-'); return pretty(r) + (p.length ? ` (${r === 'POMANDER' ? 'upgrade' : 'remove'} ${p.map(pretty).join(', ')})` : '') }
+  const label = [v => `Game ${v}`, a => `Ascension ${a.slice(1)}`, relic, pretty, pretty]
   ;parts.forEach((id, i) => values(i).forEach(v => $(id).add(new Option(label[i](v), v))))
   const hash = location.hash.slice(1).split('/')
   if (hash.length === parts.length) parts.forEach((id, i) => $(id).value = hash[i])
+  neows()
   reset()
 })
 </script>
